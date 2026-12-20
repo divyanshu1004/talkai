@@ -31,9 +31,11 @@ export const MeetingIdView = ({ meetingId }: Props) => {
         "The following action will remove this meeting"
     );
 
-    const {data} = useSuspenseQuery(
-        trpc.meetings.getOne.queryOptions({id: meetingId}),
-    );
+    const { data } = useSuspenseQuery({
+        ...trpc.meetings.getOne.queryOptions({ id: meetingId }),
+        refetchInterval: (query) =>
+            query.state.data?.status === "processing" ? 3000 : false,
+    });
 
     const removeMeeting = useMutation(
         trpc.meetings.remove.mutationOptions({
@@ -57,7 +59,7 @@ export const MeetingIdView = ({ meetingId }: Props) => {
 
     const isActive = data.status === "active";
     const isUpcoming = data.status === "upcoming";
-    const isCancelled = data.status === "cancelled";
+    const isCancelled = data.status === "cancelled" || data.status === "canceled";
     const isCompleted = data.status === "completed";
     const isProcessing = data.status === "processing";
 

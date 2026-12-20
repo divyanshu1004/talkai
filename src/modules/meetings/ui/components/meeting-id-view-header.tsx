@@ -40,12 +40,12 @@ export const MeetingIdViewHeader = ({
                             </Link>
                         </BreadcrumbLink>
                     </BreadcrumbItem>
-                    <BreadcrumbSeparator className="text-foreground text-xl font-medium [&svg]:size-4">
+                    <BreadcrumbSeparator className="text-foreground text-xl font-medium [&>svg]:size-4">
                         <ChevronRightIcon />
                     </BreadcrumbSeparator>
                     <BreadcrumbItem>
                         <BreadcrumbLink asChild className="font-medium text-xl text-foreground">
-                            <Link href={`/agents/${meetingId}`}>
+                            <Link href={`/meetings/${meetingId}`}>
                                 {meetingName}
                             </Link>
                         </BreadcrumbLink>

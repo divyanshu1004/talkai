@@ -1,7 +1,7 @@
 import  JSONL from "jsonl-parse-stringify";
 import { inngest } from "@/inngest/client";
 import { StreamTranscriptItem } from "@/modules/meetings/types";
-import { createAgent, openai, TextMessage} from "@inngest/agent-kit";
+import { createAgent, gemini, TextMessage } from "@inngest/agent-kit";
 import { db } from "@/db";
 import { eq, inArray } from "drizzle-orm";
 import { user, agents, meetings } from "@/db/schema";
@@ -30,7 +30,7 @@ Example:
 - Feature X automatically does Y
 - Mention of integration with Z`.trim(),
 
-    model: openai({model: "gpt-3.5-turbo", apiKey: process.env.OPENAI_API_KEY}),
+    model: gemini({ model: "gemini-2.5-flash", apiKey: process.env.GEMINI_API_KEY }),
 
 })
 
@@ -41,8 +41,16 @@ export const meetingsPocessing = inngest.createFunction(
         triggers: [{ event: "meetings/processing" }],
     },
     async ({ event, step }) => {
-        const response = await step.run("fetch-transcript", async () =>{
-            return fetch(event.data.transcriptUrl).then((res) => res.text());
+        const response = await step.run("fetch-transcript", async () => {
+            const raw = String(event.data.transcriptUrl ?? "").trim();
+            if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
+                return raw;
+            }
+            const res = await fetch(raw);
+            if (!res.ok) {
+                throw new Error(`Failed to fetch transcript: ${res.status} ${res.statusText}`);
+            }
+            return res.text();
         });
         const transcript = await step.run("parse-transcript", async () => {
             return JSONL.parse<StreamTranscriptItem>(response);
@@ -54,9 +62,18 @@ export const meetingsPocessing = inngest.createFunction(
         // });
 
         const transcriptWithSpeakers = await step.run("add-speakers", async () => {
-            const speakerIds =[
-                ...new Set(transcript.map((item) => item.speaker_id)),
+            const speakerIds = [
+                ...new Set(transcript.map((item) => item.speaker_id).filter(Boolean)),
             ];
+
+            if (speakerIds.length === 0) {
+                return transcript.map((item) => ({
+                    ...item,
+                    user: {
+                        name: "Unknown",
+                    },
+                }));
+            }
 
             const userSpeakers = await db
                 .select()
@@ -103,11 +120,17 @@ export const meetingsPocessing = inngest.createFunction(
             "Summarize the following transcript:" +
             JSON.stringify(transcriptWithSpeakers)
         );
+        const firstOutput = output?.[0] as TextMessage | undefined;
+        const summaryContent =
+            typeof firstOutput?.content === "string"
+                ? firstOutput.content
+                : "No summary could be generated from this transcript.";
+
         await step.run("save-summary", async () => {
             await db
                 .update(meetings)
                 .set({
-                    summary: (output[0] as TextMessage).content as string,
+                    summary: summaryContent,
                     status: "completed"
                 })
                 .where(eq(meetings.id, event.data.meetingId))

@@ -24,7 +24,13 @@ export const UpgradeView = () => {
                     </span>{" "}
                     plan
                 </h5>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div
+                    className={
+                        products.length === 2
+                            ? "grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-3xl"
+                            : "grid grid-cols-1 md:grid-cols-3 gap-6 w-full max-w-5xl"
+                    }
+                >
                     {products.map((product) => {
                         const isCurrentProduct = currentSubscription?.id === product.id;
                         const isPremium = !!currentSubscription;

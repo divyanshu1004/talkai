@@ -8,11 +8,8 @@ import { GeneratedAvatar } from "@/components/generated-avatar";
 import {
     SparklesIcon,
     FileTextIcon,
-    BookOpenIcon,
     BookOpenTextIcon,
-    FileVideoIcon,
     ClockFadingIcon,
-    Sparkles,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
@@ -44,13 +41,6 @@ export const CompletedState = ({ data }: Props) => {
                             Transcript
                         </TabsTrigger>
                         <TabsTrigger 
-                            value="recording"
-                            className="text-muted-foreground rounded-none bg-background data-[state=active]:shadow-none border-b-2 border-transparent data-[state=active]:border-b-primary data-[state=active]:text-accent-foreground h-full hover:text-accent-foreground"
-                            >
-                            <FileVideoIcon />
-                            Recording
-                        </TabsTrigger>
-                        <TabsTrigger 
                             value="chat"
                             className="text-muted-foreground rounded-none bg-background data-[state=active]:shadow-none border-b-2 border-transparent data-[state=active]:border-b-primary data-[state=active]:text-accent-foreground h-full hover:text-accent-foreground"
                             >
@@ -66,15 +56,6 @@ export const CompletedState = ({ data }: Props) => {
                 </TabsContent>
                 <TabsContent value="transcript">
                     <Transcript meetingId={data.id} />
-                </TabsContent>
-                <TabsContent value="recording">
-                    <div className="bg-white rounded-lg border px-4 py-5">
-                    <video
-                      src ={data.recordingUrl!}
-                      className="w-full rounded-lg"
-                      controls
-                    />
-                    </div>
                 </TabsContent>
                 <TabsContent value="summary">
                     <div className="bg-white rounded-lg border">
