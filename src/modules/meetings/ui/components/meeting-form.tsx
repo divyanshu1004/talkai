@@ -13,7 +13,6 @@ import {Form,FormControl,FormField,FormItem,FormLabel,FormMessage, FormDescripti
 import { useState } from "react";
 import { CommandSelect } from "@/components/command-select";
 import { GeneratedAvatar } from "@/components/generated-avatar";
-import { id } from "date-fns/locale";
 import { NewAgentDialog } from "@/modules/agents/ui/components/new-agent-dialog";
 import { useRouter } from "next/navigation";
 
@@ -136,7 +135,7 @@ export const MeetingForm = ({
                           <GeneratedAvatar 
                             seed= {agent.name}
                             variant="botttsNeutral"
-                            className="border-size-6"
+                            className="border size-6"
                             />
                           <span>{agent.name}</span>
                         </div>

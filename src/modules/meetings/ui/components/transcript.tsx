@@ -15,9 +15,8 @@ interface Props {
 
 export const Transcript = ({ meetingId }: Props) => {
     const trpc = useTRPC();
-    const [searchTerm, setSearchTerm] = useState("");
-    const { data} = useQuery(trpc.meetings.getTranscript.queryOptions({ id: meetingId }))
-    const [searchQuery, setSearchQuery] =useState("");
+    const { data, isLoading } = useQuery(trpc.meetings.getTranscript.queryOptions({ id: meetingId }));
+    const [searchQuery, setSearchQuery] = useState("");
     const filteredData = (data ?? []).filter((item) =>
         item.text.toString().toLowerCase().includes(searchQuery.toLowerCase())
     );
@@ -35,10 +34,18 @@ export const Transcript = ({ meetingId }: Props) => {
             </div>
             <ScrollArea>
                 <div className="flex flex-col gap-y-4">
+                    {isLoading && (
+                        <p className="text-sm text-muted-foreground">Loading transcript...</p>
+                    )}
+                    {!isLoading && filteredData.length === 0 && (
+                        <p className="text-sm text-muted-foreground">
+                            {searchQuery ? "No matching transcript lines found." : "No transcript available."}
+                        </p>
+                    )}
                     {filteredData.map((item, index) => {
                         return (
                             <div
-                                key={item.start_ts}
+                                key={`${item.start_ts}-${item.speaker_id}-${index}`}
                                 className="flex flex-col gap-y-2 hover:bg-muted p-4 rounded-md border"
                             >
                                 <div className="flex gap-x-2 items-center">
@@ -51,7 +58,7 @@ export const Transcript = ({ meetingId }: Props) => {
                                     <p className="text-sm font-medium">{item.user.name}</p>
                                     <p className="text-sm text-blue-500 font-medium">
                                         {format(
-                                            new Date(0, 0, 0, 0, 0, 0, item.start_ts),
+                                            new Date(0, 0, 0, 0, 0, 0, Number(item.start_ts) || 0),
                                             "mm:ss"
                                         )}
                                     </p>
@@ -59,7 +66,7 @@ export const Transcript = ({ meetingId }: Props) => {
                                 <Highlighter
                                     className="text-sm text-neutral-700"
                                     highlightClassName="bg-yellow-200"
-                                    searchWords={[searchQuery]}
+                                    searchWords={searchQuery ? [searchQuery] : []}
                                     autoEscape={true}
                                     textToHighlight={item.text}
                                 /> 

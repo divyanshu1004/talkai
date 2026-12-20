@@ -7,7 +7,10 @@ import { MIN_PAGE_SIZE, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, DEFAULT_PAGE } from "@
 import { TRPCError } from "@trpc/server";
 import { meetingsInsertSchema, meetingsUpdateSchema  } from "../schema";
 import { MeetingStatus, StreamTranscriptItem } from "../types";
-import { streamVideo } from "@/lib/stream-video";
+import {
+  createLiveKitMeetingRoom,
+  createLiveKitParticipantToken,
+} from "@/lib/livekit";
 import { generateAvatarUri } from "@/lib/avatar";
 import JSONL from "jsonl-parse-stringify";
 import { streamChat } from "@/lib/stream-chat";
@@ -17,7 +20,11 @@ export const meetingsRouter = createTRPCRouter({
     const token = streamChat.createToken(ctx.auth.user.id);
     await streamChat.upsertUser({
       id: ctx.auth.user.id,
+      name: ctx.auth.user.name,
       role: "admin",
+      image:
+        ctx.auth.user.image ??
+        generateAvatarUri({ seed: ctx.auth.user.name, variant: "initials" }),
     });
     return token;
   }),
@@ -43,16 +50,34 @@ export const meetingsRouter = createTRPCRouter({
         return [];
       }
 
-      const transcript = await fetch(existingMeeting.transcriptUrl)
-        .then((res) => res.text())
+      const rawTranscript = existingMeeting.transcriptUrl.trim();
+      const transcript = await (
+        rawTranscript.startsWith("http://") || rawTranscript.startsWith("https://")
+          ? fetch(rawTranscript).then((res) => res.text())
+          : Promise.resolve(rawTranscript)
+      )
         .then((text) => JSONL.parse<StreamTranscriptItem>(text))
-        .catch(()=>{
+        .catch(() => {
           return [];
         });
 
-      const speakerIds =[
-        ...new Set(transcript.map((item) => item.speaker_id)),
+      if (transcript.length === 0) {
+        return [];
+      }
+
+      const speakerIds = [
+        ...new Set(transcript.map((item) => item.speaker_id).filter(Boolean)),
       ];
+
+      if (speakerIds.length === 0) {
+        return transcript.map((item) => ({
+          ...item,
+          user: {
+            name: "Unknown",
+            image: generateAvatarUri({ seed: "Unknown", variant: "initials" }),
+          },
+        }));
+      }
 
       const userSpeakers = await db
         .select()
@@ -103,26 +128,89 @@ export const meetingsRouter = createTRPCRouter({
       });
       return transcriptWithSpeakers;
     }),
-  generateToken: protectedProcedure.mutation(async ({ctx})=>{
-    await streamVideo.upsertUsers([
-      {
-        id: ctx.auth.user.id,
-        name: ctx.auth.user.name,
-        role: "admin",
-        image: 
-          ctx.auth.user.image ??
-          generateAvatarUri({seed:ctx.auth.user.name, variant:"initials"}),
-        },
-      ]);
-      const expirationTime = Math.floor(Date.now()/1000) +3600; // 1 hour from now
-      const issuedAt = Math.floor(Date.now()/1000) -60;
-      const token = streamVideo.generateUserToken({
-        user_id: ctx.auth.user.id,
-        exp: expirationTime,
-        validity_in_seconds: issuedAt,
+  generateToken: protectedProcedure
+    .input(z.object({ meetingId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const [existingMeeting] = await db
+        .select({
+          ...getTableColumns(meetings),
+          agent: agents,
+        })
+        .from(meetings)
+        .innerJoin(agents, eq(agents.id, meetings.agentId))
+        .where(
+          and(
+            eq(meetings.id, input.meetingId),
+            eq(meetings.userId, ctx.auth.user.id)
+          )
+        );
+
+      if (!existingMeeting) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Meeting not found",
+        });
+      }
+
+      // Ensure the LiveKit room exists with up-to-date metadata (also supports older meetings)
+      await createLiveKitMeetingRoom({
+        meetingId: existingMeeting.id,
+        meetingName: existingMeeting.name,
+        agentId: existingMeeting.agent.id,
+        agentName: existingMeeting.agent.name,
+        instructions: existingMeeting.agent.instructions,
       });
 
-      return token;
+      const userImage =
+        ctx.auth.user.image ??
+        generateAvatarUri({ seed: ctx.auth.user.name, variant: "initials" });
+
+      return createLiveKitParticipantToken({
+        roomName: existingMeeting.id,
+        identity: ctx.auth.user.id,
+        name: ctx.auth.user.name || "User",
+        metadata: JSON.stringify({ role: "user", image: userImage }),
+      });
+    }),
+  markActive: protectedProcedure
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const [updatedMeeting] = await db
+        .update(meetings)
+        .set({
+          status: "active",
+          startedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(meetings.id, input.id),
+            eq(meetings.userId, ctx.auth.user.id),
+            eq(meetings.status, "upcoming")
+          )
+        )
+        .returning();
+
+      return updatedMeeting ?? null;
+    }),
+  markProcessing: protectedProcedure
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const [updatedMeeting] = await db
+        .update(meetings)
+        .set({
+          status: "processing",
+          endedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(meetings.id, input.id),
+            eq(meetings.userId, ctx.auth.user.id),
+            eq(meetings.status, "active")
+          )
+        )
+        .returning();
+
+      return updatedMeeting ?? null;
     }),
     remove: protectedProcedure
     .input(z.object({ id: z.string() }))
@@ -151,12 +239,31 @@ export const meetingsRouter = createTRPCRouter({
     update: protectedProcedure
     .input(meetingsUpdateSchema)
     .mutation(async({ctx, input})=>{
+      const { id, ...updateData } = input;
+
+      const [existingAgent] = await db
+        .select()
+        .from(agents)
+        .where(
+          and(
+            eq(agents.id, updateData.agentId),
+            eq(agents.userId, ctx.auth.user.id)
+          )
+        );
+
+      if (!existingAgent) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: 'Agent not found',
+        });
+      }
+
       const [updatedMeeting] = await db
       .update(meetings)
-      .set(input)
+      .set(updateData)
       .where(
         and(
-          eq(meetings.id, input.id),
+          eq(meetings.id, id),
           eq(meetings.userId, ctx.auth.user.id)
         ),
       )
@@ -176,6 +283,23 @@ export const meetingsRouter = createTRPCRouter({
   create : premiumProcedure("meetings")
   .input(meetingsInsertSchema)
   .mutation(async({input,ctx})=>{
+    const [existingAgent] = await db
+      .select()
+      .from(agents)
+      .where(
+        and(
+          eq(agents.id, input.agentId),
+          eq(agents.userId, ctx.auth.user.id)
+        )
+      );
+
+    if (!existingAgent) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'Agent not found',
+      });
+    }
+
     const [createdMeeting] = await db
     .insert(meetings)
     .values({
@@ -184,52 +308,13 @@ export const meetingsRouter = createTRPCRouter({
     })
     .returning();
 
-  // TODO: Create Stream call, Upsert Stream Users]]]]
-  const call = streamVideo.video.call("default", createdMeeting.id);
-  await call.create({
-    data:{
-      created_by_id: ctx.auth.user.id,
-      custom:{
-        meetingId: createdMeeting.id,
-        meetingName: createdMeeting.name,
-      },
-      settings_override:{
-        transcription: {
-          language: "en",
-          mode: "auto-on",
-          closed_caption_mode: "auto-on",
-        },
-        recording: {
-          mode: "auto-on",
-          quality: "1080p",
-        },
-      },
-    },
+  await createLiveKitMeetingRoom({
+    meetingId: createdMeeting.id,
+    meetingName: createdMeeting.name,
+    agentId: existingAgent.id,
+    agentName: existingAgent.name,
+    instructions: existingAgent.instructions,
   });
-
-  const [existingAgent] = await db
-    .select()
-    .from(agents)
-    .where(eq(agents.id, createdMeeting.agentId));
-
-  if( !existingAgent){
-    throw new TRPCError({
-      code: 'NOT_FOUND',
-      message: 'Agent not found'
-    });
-  }
-
-  await streamVideo.upsertUsers([
-    {
-      id: existingAgent.id,
-      name: existingAgent.name,
-      role: "user",
-      image: generateAvatarUri({
-        seed: existingAgent.name,
-        variant: "botttsNeutral",
-      }),
-    },
-  ]);
 
   return createdMeeting;
   }),

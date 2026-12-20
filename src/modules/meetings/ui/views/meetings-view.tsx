@@ -32,7 +32,7 @@ export const MeetingsView = () => {
             {data.items.length === 0 && (
                 <EmptyState 
                     title="Create your first meeting"
-                    description="Schedule a meeting to get started. Invite participants and let our AI agents assist you during the call.3jn"
+                    description="Schedule a meeting to get started. Invite participants and let our AI agents assist you during the call."
                 />
             )}
         </div>

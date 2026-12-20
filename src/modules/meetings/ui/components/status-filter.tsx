@@ -70,7 +70,7 @@ export const StatusFilter = () => {
             className="h-9"
             options={options}
             placeholder="Status"
-            onSelect={(value) => setFilters({status: value as MeetingStatus})}
+            onSelect={(value) => setFilters({ status: value as MeetingStatus, page: 1 })}
             value={filters.status ?? ""}
         />
     );

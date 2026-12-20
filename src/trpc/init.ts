@@ -2,7 +2,7 @@ import { auth } from '@/lib/auth';
 import { headers } from 'next/headers';
 import { initTRPC, TRPCError } from '@trpc/server';
 import { cache } from 'react';
-import { polarClient } from '@/lib/polar';
+import { getOrCreatePolarCustomerState } from '@/lib/polar';
 import { db } from '@/db';
 import { count, eq } from 'drizzle-orm';
 import { agents, meetings } from '@/db/schema';
@@ -38,9 +38,7 @@ export const protectedProcedure = baseProcedure.use(async ({ ctx, next }) => {
     return next({ctx: {...ctx,auth: session } });
   });
   export const premiumProcedure = (entity: "meetings" | "agents") => protectedProcedure.use(async ({ctx,next}) => {
-    const customer = await polarClient.customers.getStateExternal({
-      externalId: ctx.auth.user.id,
-    });
+    const customer = await getOrCreatePolarCustomerState(ctx.auth.user);
 
     const [userMeetings] = await db
         .select({

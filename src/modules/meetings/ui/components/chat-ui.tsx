@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import type { Channel as StreamChannel } from "stream-chat";
-import { streamChat } from "@/lib/stream-chat";
 import {
     useCreateChatClient,
     Chat,
@@ -15,21 +14,21 @@ import { useTRPC } from "@/trpc/client";
 import { LoadingState } from "@/components/loading-state";
 import "stream-chat-react/dist/css/v2/index.css";
 
-interface ChastUiProps {
+interface ChatUiProps {
     meetingId: string;
     meetingName: string;
     userId: string;
     userName: string;
-    userImage: string| undefined;
-};
+    userImage: string | undefined;
+}
 
-export const ChatUI = ({ meetingId, meetingName, userId, userName, userImage }: ChastUiProps) => {
+export const ChatUI = ({ meetingId, meetingName, userId, userName, userImage }: ChatUiProps) => {
     const trpc = useTRPC();
     const { mutateAsync: generateChatToken } = useMutation(
         trpc.meetings.generateChatToken.mutationOptions(),
     );
 
-    const [channel, setchannel] = useState<StreamChannel>();
+    const [channel, setChannel] = useState<StreamChannel>();
     const client = useCreateChatClient({
         apiKey: process.env.NEXT_PUBLIC_STREAM_CHAT_API_KEY!,
         tokenOrProvider: generateChatToken,
@@ -41,12 +40,12 @@ export const ChatUI = ({ meetingId, meetingName, userId, userName, userImage }: 
     });
     useEffect(() => {
         if (!client) return;
-        const channel = client.channel("messaging", meetingId, {
+        const _channel = client.channel("messaging", meetingId, {
             members: [userId],
         });
-        setchannel(channel);
+        setChannel(_channel);
     }, [client, meetingId, meetingName, userId]);
-    if ( ! client) {
+    if (!client || !channel) {
         return (
             <LoadingState
                 title="Loading chat..."
