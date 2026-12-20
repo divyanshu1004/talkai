@@ -100,6 +100,9 @@
     "ws": "^8.18.3",
     "zod": "^4.1.11"
   },
+  "overrides": {
+    "simple-swizzle": "0.2.2"
+  },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
