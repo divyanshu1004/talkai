@@ -23,6 +23,7 @@
     "@livekit/agents-plugin-google": "^1.12.1",
     "@livekit/components-react": "^2.9.26",
     "@livekit/components-styles": "^1.2.0",
+    "@livekit/rtc-node": "^1.2.4",
     "@neondatabase/serverless": "^1.0.1",
     "@polar-sh/better-auth": "^1.5.0",
     "@polar-sh/sdk": "^0.41.5",
