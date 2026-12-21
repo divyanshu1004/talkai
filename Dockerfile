@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
 FROM node:22-slim
 
-# Patch OS packages to address base-image vulnerabilities (stay on glibc for @livekit/rtc-node)
+# Install CA certificates for @livekit/rtc-node TLS and patch OS packages (stay on glibc)
 RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 

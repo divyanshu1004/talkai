@@ -8,7 +8,9 @@ export const auth = betterAuth({
   plugins: [
     polar({
       client: polarClient,
-      createCustomerOnSignUp: true,
+      // Customers are created lazily via getOrCreatePolarCustomerState() so sign-up
+      // never fails if an email already exists in Polar.
+      createCustomerOnSignUp: false,
       use: [
         checkout({
           authenticatedUsersOnly: true,

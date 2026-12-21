@@ -33,13 +33,27 @@ export async function getOrCreatePolarCustomerState(user: {
         if (!isResourceNotFoundError(error)) {
             throw error;
         }
-        await polarClient.customers.create({
-            externalId: user.id,
-            email: user.email,
-            name: user.name ?? null,
-        });
-        return await polarClient.customers.getStateExternal({
-            externalId: user.id,
-        });
+        try {
+            await polarClient.customers.create({
+                externalId: user.id,
+                email: user.email,
+                name: user.name ?? null,
+            });
+            return await polarClient.customers.getStateExternal({
+                externalId: user.id,
+            });
+        } catch (createError) {
+            // If a customer with this email already exists in Polar (e.g. from an earlier
+            // signup whose DB user was deleted), fall back to fetching state by Polar ID.
+            const existing = await polarClient.customers.list({
+                email: user.email,
+                limit: 1,
+            });
+            const customer = existing.result.items[0];
+            if (!customer) {
+                throw createError;
+            }
+            return await polarClient.customers.getState({ id: customer.id });
+        }
     }
 }
